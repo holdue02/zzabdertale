@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>말랑봇과의 전투 - Retro RPG Battle</title>
+    <!-- 레트로 도트 감성 한글 폰트 로드 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DungGeunMo&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        /* 전체 기본 스타일 - 순수 블랙 배경 & 픽셀 감성 */
+        @font-face {
+            font-family: 'DungGeunMo';
+            src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff') format('woff');
+            font-weight: normal;
+            font-style: normal;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            font-family: 'DungGeunMo', 'Press Start 2P', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+            padding: 10px;
+        }
+
+        /* 게임 전체 컨테이너 */
+        #game-container {
+            width: 100%;
+            max-width: 640px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            position: relative;
+        }
+
+        /* 상단 유틸리티 바 (음소거 버튼 등) */
+        .top-bar {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            color: #aaaaaa;
+            padding: 0 4px;
+        }
+
+        #mute-btn {
+            background: #000;
+            color: #fff;
+            border: 2px solid #fff;
+            padding: 4px 10px;
+            font-family: inherit;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.1s;
+        }
+
+        #mute-btn:hover {
+            border-color: #ffff00;
+            color: #ffff00;
+        }
+
+        /* 몬스터 영역 */
+        #monster-area {
+            width: 100%;
+            height: 170px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            position: relative;
+        }
+
+        /* 몬스터 피격 시 뜨는 HP 바 & 데미지 텍스트 */
+        #monster-hud {
+            position: absolute;
+            top: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #monster-hud.visible {
+            opacity: 1;
+        }
+
+        #damage-text {
+            font-size: 32px;
+            color: #ff2222;
+            font-weight: bold;
+            text-shadow: 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;
+            margin-bottom: 4px;
+        }
+
+        .monster-hp-bg {
+            width: 160px;
+            height: 14px;
+            background: #444;
+            border: 2px solid #fff;
+        }
+
+        #monster-hp-fill {
+            width: 100%;
+            height: 100%;
+            background: #00ff00;
+            transition: width 0.25s ease-out;
+        }
+
+        /* 몬스터 말풍선 */
+        #speech-bubble {
+            position: absolute;
+            right: 12%;
+            top: 20px;
+            background: #fff;
+            color: #000;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 15px;
+            max-width: 180px;
+            line-height: 1.3;
+            opacity: 0;
+            transform: scale(0.8);
+            transition: all 0.2s;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        #speech-bubble::before {
+            content: '';
+            position: absolute;
+            left: -10px;
+            top: 50%;
+            transform: translateY(-50%);
+            border-width: 8px 10px 8px 0;
+            border-style: solid;
+            border-color: transparent #fff transparent transparent;
+        }
+
+        #speech-bubble.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* 몬스터 스프라이트 캔버스 */
+        #monster-canvas {
+            width: 140px;
+            height: 140px;
+            image-rendering: pixelated;
+            animation: float 2.4s ease-in-out infinite;
+        }
+
+        #monster-canvas.hit-shake {
+            animation: shake 0.35s linear;
+        }
+
+        #monster-canvas.spared {
+            opacity: 0.45;
+            filter: brightness(1.5) sepia(0.6);
+            animation: none;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-14px); }
+            40% { transform: translateX(14px); }
+            60% { transform: translateX(-8px); }
+            80% { transform: translateX(8px); }
+        }
+
+        /* 중앙 배틀 박스 (두꺼운 흰색 테두리) */
+        #battle-box {
+            width: 100%;
+            height: 210px;
+            border: 4px solid #ffffff;
+            background-color: #000000;
+            position: relative;
+            overflow: hidden;
+            transition: width 0.25s ease, height 0.25s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        #battle-box.dodge-mode {
+            width: 240px;
+            height: 210px;
+        }
+
+        /* 대화/메뉴 텍스트 영역 */
+        #dialogue-container {
+            width: 100%;
+            height: 100%;
+            padding: 18px 22px;
+            font-size: 21px;
+            line-height: 1.5;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+        }
+
+        #dialogue-text {
+            white-space: pre-wrap;
+        }
+
+        /* 서브 메뉴 (ACT, ITEM, MERCY, FIGHT 대상) */
+        #submenu-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px 20px;
+            width: 100%;
+            padding: 8px 10px;
+        }
+
+        .submenu-item {
+            font-size: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 4px;
+            color: #fff;
+        }
+
+        .submenu-item.spare-ready {
+            color: #ffff00;
+        }
+
+        .submenu-item .heart-cursor {
+            width: 16px;
+            height: 16px;
+            display: inline-block;
+            visibility: hidden;
+        }
+
+        .submenu-item.selected .heart-cursor {
+            visibility: visible;
+        }
+
+        /* 공격 타이밍 미니게임 캔버스 */
+        #attack-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            cursor: pointer;
+        }
+
+        /* 탄막 회피 캔버스 */
+        #dodge-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            touch-action: none;
+        }
+
+        /* 플레이어 스탯 바 */
+        #stats-bar {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 19px;
+            padding: 0 6px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .stats-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .hp-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .hp-label {
+            font-size: 15px;
+        }
+
+        .hp-bar-bg {
+            width: 90px;
+            height: 20px;
+            background-color: #cc0000;
+            position: relative;
+        }
+
+        #hp-bar-fill {
+            width: 100%;
+            height: 100%;
+            background-color: #ffff00;
+            transition: width 0.2s;
+        }
+
+        /* 하단 4개 클래식 액션 버튼 */
+        #action-buttons {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+        }
+
+        .action-btn {
+            background-color: #000000;
+            color: #ff7f00;
+            border: 3px solid #ff7f00;
+            padding: 10px 4px;
+            font-family: inherit;
+            font-size: 19px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.1s;
+        }
+
+        .action-btn:hover,
+        .action-btn.selected {
+            color: #ffff00;
+            border-color: #ffff00;
+        }
+
+        .action-btn.disabled {
+            opacity: 0.4;
+            pointer-events: none;
+        }
+
+        .btn-icon {
+            font-size: 16px;
+        }
+
+        /* 모바일/터치용 D-Pad (화면이 작거나 터치 편의용) */
+        #touch-controls {
+            display: none;
+            margin-top: 4px;
+            gap: 6px;
+            grid-template-columns: repeat(3, 52px);
+            grid-template-rows: repeat(2, 44px);
+        }
+
+        .dpad-btn {
+            background: #111;
+            border: 2px solid #666;
+            color: #fff;
+            font-family: inherit;
+            font-size: 18px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+
+        .dpad-btn:active {
+            background: #444;
+            border-color: #ffff00;
+        }
+
+        @media (max-width: 600px) {
+            .action-btn { font-size: 15px; padding: 8px 2px; gap: 3px; }
+            #dialogue-container { font-size: 17px; padding: 14px; }
+            .submenu-item { font-size: 16px; }
+            #stats-bar { font-size: 16px; }
+            #touch-controls.show-on-dodge { display: grid; }
+            #speech-bubble { right: 2%; font-size: 13px; max-width: 140px; }
+        }
+
+        /* 게임 오버 / 엔딩 오버레이 */
+        #ending-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.94);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            padding: 20px;
+            text-align: center;
+            z-index: 100;
+        }
+
+        #ending-overlay.visible {
+            display: flex;
+        }
+
+        #ending-title {
+            font-size: 38px;
+            letter-spacing: 3px;
+        }
+
+        #ending-desc {
+            font-size: 20px;
+            color: #ddd;
+            line-height: 1.6;
+            max-width: 480px;
+        }
+
+        #restart-btn {
+            background: #000;
+            color: #fff;
+            border: 3px solid #fff;
+            padding: 12px 28px;
+            font-family: inherit;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        #restart-btn:hover {
+            border-color: #ffff00;
+            color: #ffff00;
+        }
+
+        /* 작은 빨간 하트 SVG 아이콘 */
+        .pixel-heart-svg {
+            width: 14px;
+            height: 14px;
+            fill: #ff0000;
+        }
+
+        .hint-text {
+            font-size: 13px;
+            color: #777;
+            margin-top: 2px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="top-bar">
+        <span>* 방향키/WASD 이동 · Z/Space/Enter 선택 · X/Esc 뒤로</span>
+        <button id="mute-btn">소리: ON</button>
+    </div>
+
+    <!-- 상단: 몬스터 영역 -->
+    <div id="monster-area">
+        <div id="monster-hud">
+            <div id="damage-text">0</div>
+            <div class="monster-hp-bg">
+                <div id="monster-hp-fill"></div>
+            </div>
+        </div>
+        <div id="speech-bubble">안녕? 난 말랑봇!</div>
+        <canvas id="monster-canvas" width="140" height="140"></canvas>
+    </div>
+
+    <!-- 중앙: 배틀 박스 -->
+    <div id="battle-box">
+        <div id="dialogue-container">
+            <div id="dialogue-text"></div>
+            <div id="submenu-grid" style="display:none;"></div>
+        </div>
+        <canvas id="attack-canvas" width="600" height="202"></canvas>
+        <canvas id="dodge-canvas" width="232" height="202"></canvas>
+    </div>
+
+    <!-- 하단: 플레이어 스탯 -->
+    <div id="stats-bar">
+        <div class="stats-left">
+            <span id="player-name">CHARA</span>
+            <span id="player-lv">LV 1</span>
+        </div>
+        <div class="hp-group">
+            <span class="hp-label">HP</span>
+            <div class="hp-bar-bg">
+                <div id="hp-bar-fill"></div>
+            </div>
+            <span id="hp-text">20 / 20</span>
+        </div>
+    </div>
+
+    <!-- 하단: 4개 액션 버튼 -->
+    <div id="action-buttons">
+        <button class="action-btn selected" data-action="FIGHT">
+            <span class="btn-icon">⚔</span>공격
+        </button>
+        <button class="action-btn" data-action="ACT">
+            <span class="btn-icon">★</span>행동
+        </button>
+        <button class="action-btn" data-action="ITEM">
+            <span class="btn-icon">♥</span>아이템
+        </button>
+        <button class="action-btn" data-action="MERCY">
+            <span class="btn-icon">✖</span>자비
+        </button>
+    </div>
+
+    <!-- 모바일용 방향키 -->
+    <div id="touch-controls">
+        <div></div>
+        <button class="dpad-btn" data-dir="up">▲</button>
+        <div></div>
+        <button class="dpad-btn" data-dir="left">◀</button>
+        <button class="dpad-btn" data-dir="down">▼</button>
+        <button class="dpad-btn" data-dir="right">▶</button>
+    </div>
+</div>
+
+<!-- 엔딩 / 게임오버 화면 -->
+<div id="ending-overlay">
+    <div id="ending-title">GAME OVER</div>
+    <div id="ending-desc">의지를 잃지 마세요!</div>
+    <button id="restart-btn">다시 시작하기</button>
+</div>
+
+<script>
+/**
+ * ==========================================
+ * 1. Web Audio API 레트로 칩튠 사운드 엔진
+ * ==========================================
+ */
+const Sound = {
+    ctx: null,
+    muted: false,
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    },
+    playTone(freq, duration, type = 'square', volume = 0.08, slideTo = null) {
+        if (this.muted) return;
+        this.init();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+        }
+        gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+    },
+    move() { this.playTone(520, 0.04, 'square', 0.05); },
+    select() { this.playTone(880, 0.08, 'square', 0.07); },
+    typeBlip() { this.playTone(260 + Math.random() * 40, 0.03, 'square', 0.03); },
+    hurt() { this.playTone(180, 0.22, 'sawtooth', 0.1, 60); },
+    slash() { this.playTone(900, 0.12, 'sawtooth', 0.09, 120); },
+    hit() { this.playTone(140, 0.18, 'square', 0.12, 40); },
+    heal() {
+        [523, 659, 784, 1046].forEach((f, i) => {
+            setTimeout(() => this.playTone(f, 0.12, 'triangle', 0.08), i * 70);
+        });
+    },
+    spare() {
+        [440, 554, 659, 880].forEach((f, i) => {
+            setTimeout(() => this.playTone(f, 0.18, 'triangle', 0.09), i * 90);
+        });
+    },
+    gameover() {
+        [330, 293, 261, 196].forEach((f, i) => {
+            setTimeout(() => this.playTone(f, 0.3, 'sawtooth', 0.08), i * 260);
+        });
+    }
+};
+
+document.getElementById('mute-btn').addEventListener('click', (e) => {
+    Sound.muted = !Sound.muted;
+    e.target.textContent = Sound.muted ? '소리: OFF' : '소리: ON';
+});
+
+/**
+ * ==========================================
+ * 2. 게임 상태 및 데이터 정의
+ * ==========================================
+ */
+const HEART_SVG = `<svg class="pixel-heart-svg" viewBox="0 0 16 16"><path d="M2 5h2V3h3v2h2V3h3v2h2v4h-2v2H9v2H7v-2H4V9H2V5z"/></svg>`;
+
+const state = {
+    phase: 'MAIN_MENU', // MAIN_MENU, SUB_MENU, MESSAGE, ATTACK_GAME, DODGE, GAME_OVER, WIN
+    selectedBtn: 0,     // 0: FIGHT, 1: ACT, 2: ITEM, 3: MERCY
+    subMenuItems: [],
+    selectedSub: 0,
+    turn: 0,
+
+    // 플레이어
+    hp: 20,
+    maxHp: 20,
+    items: [
+        { name: '스파이더 도넛', heal: 12, text: '* 스파이더 도넛을 먹었다!\n* 달콤하고 약간 바삭거린다... HP +12' },
+        { name: '따끈한 붕어빵', heal: 15, text: '* 붕어빵을 머리부터 먹었다!\n* 팥이 뜨거워서 정신이 번쩍 든다! HP +15' }
+    ],
+
+    // 몬스터 (말랑봇)
+    monsterName: '말랑봇',
+    monsterHp: 100,
+    monsterMaxHp: 100,
+    spareProgress: 0, // 2 이상이면 이름이 노란색으로 변해 자비 가능!
+    isSpareReady: false,
+
+    // 타이프라이터
+    typeTimer: null,
+    isTyping: false,
+    onMessageDone: null
+};
+
+const actionBtns = Array.from(document.querySelectorAll('.action-btn'));
+const battleBox = document.getElementById('battle-box');
+const dialogueContainer = document.getElementById('dialogue-container');
+const dialogueText = document.getElementById('dialogue-text');
+const submenuGrid = document.getElementById('submenu-grid');
+const attackCanvas = document.getElementById('attack-canvas');
+const dodgeCanvas = document.getElementById('dodge-canvas');
+const monsterCanvas = document.getElementById('monster-canvas');
+const monsterHud = document.getElementById('monster-hud');
+const monsterHpFill = document.getElementById('monster-hp-fill');
+const damageText = document.getElementById('damage-text');
+const speechBubble = document.getElementById('speech-bubble');
+const touchControls = document.getElementById('touch-controls');
+
+/**
+ * ==========================================
+ * 3. 몬스터 픽셀 아트 그리기 (Canvas)
+ * ==========================================
+ */
+function drawMonster(mood = 'normal') {
+    const ctx = monsterCanvas.getContext('2d');
+    ctx.clearRect(0, 0, 140, 140);
+    const p = 7; // 1 픽셀 크기
+
+    // 색상 정의
+    const bodyColor = state.isSpareReady ? '#ffff66' : '#ffffff';
+    const eyeColor = '#000000';
+    const cheekColor = mood === 'happy' ? '#ff66aa' : '#ff99aa';
+
+    const drawRect = (x, y, w, h, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(x * p, y * p, w * p, h * p);
+    };
+
+    // 안테나
+    drawRect(9, 1, 2, 3, bodyColor);
+    drawRect(8, 0, 4, 2, mood === 'hurt' ? '#ff3333' : '#00ffff');
+
+    // 둥근 슬라임-로봇 몸통
+    drawRect(5, 4, 10, 1, bodyColor);
+    drawRect(3, 5, 14, 2, bodyColor);
+    drawRect(2, 7, 16, 7, bodyColor);
+    drawRect(3, 14, 14, 2, bodyColor);
+
+    // 삐죽삐죽한 아랫단 (유령/말랑이 느낌)
+    drawRect(3, 16, 3, 2, bodyColor);
+    drawRect(8, 16, 4, 2, bodyColor);
+    drawRect(14, 16, 3, 2, bodyColor);
+
+    // 검은 내부 스크린 (얼굴)
+    drawRect(4, 7, 12, 6, '#111111');
+
+    // 눈과 입 표정
+    if (mood === 'hurt') {
+        // X 모양 눈
+        drawRect(5, 8, 1, 1, '#ff4444');
+        drawRect(7, 8, 1, 1, '#ff4444');
+        drawRect(6, 9, 1, 1, '#ff4444');
+        drawRect(5, 10, 1, 1, '#ff4444');
+        drawRect(7, 10, 1, 1, '#ff4444');
+
+        drawRect(12, 8, 1, 1, '#ff4444');
+        drawRect(14, 8, 1, 1, '#ff4444');
+        drawRect(13, 9, 1, 1, '#ff4444');
+        drawRect(12, 10, 1, 1, '#ff4444');
+        drawRect(14, 10, 1, 1, '#ff4444');
+        // 놀란 입
+        drawRect(9, 11, 2, 1, '#ffffff');
+    } else if (mood === 'happy' || state.isSpareReady) {
+        // 웃는 눈 ^ ^
+        drawRect(5, 9, 3, 1, '#ffff00');
+        drawRect(6, 8, 1, 1, '#ffff00');
+        drawRect(12, 9, 3, 1, '#ffff00');
+        drawRect(13, 8, 1, 1, '#ffff00');
+        // 볼터치
+        drawRect(4, 11, 2, 1, cheekColor);
+        drawRect(14, 11, 2, 1, cheekColor);
+        // 방긋 입
+        drawRect(8, 11, 4, 1, '#ffff00');
+    } else {
+        // 기본 멍청한 귀여운 눈
+        drawRect(6, 8, 2, 2, '#00ffaa');
+        drawRect(12, 8, 2, 2, '#00ffaa');
+        drawRect(8, 11, 4, 1, '#00ffaa');
+    }
+
+    // 양쪽 작은 팔
+    drawRect(0, 10, 2, 2, bodyColor);
+    drawRect(18, 10, 2, 2, bodyColor);
+}
+
+/**
+ * ==========================================
+ * 4. UI 업데이트 & 타이프라이터 텍스트
+ * ==========================================
+ */
+function updateStatsUI() {
+    const pct = Math.max(0, (state.hp / state.maxHp) * 100);
+    document.getElementById('hp-bar-fill').style.width = `${pct}%`;
+    document.getElementById('hp-text').textContent = `${state.hp} / ${state.maxHp}`;
+    monsterHpFill.style.width = `${Math.max(0, (state.monsterHp / state.monsterMaxHp) * 100)}%`;
+}
+
+function updateMainButtonsUI() {
+    actionBtns.forEach((btn, idx) => {
+        btn.classList.toggle('selected', idx === state.selectedBtn && state.phase === 'MAIN_MENU');
+        btn.classList.toggle('disabled', state.phase === 'DODGE' || state.phase === 'ATTACK_GAME');
+    });
+}
+
+function showSpeech(text, duration = 2000) {
+    speechBubble.textContent = text;
+    speechBubble.classList.add('visible');
+    setTimeout(() => {
+        speechBubble.classList.remove('visible');
+    }, duration);
+}
+
+function showMessage(text, onDone = null) {
+    state.phase = 'MESSAGE';
+    state.isTyping = true;
+    state.onMessageDone = onDone;
+    submenuGrid.style.display = 'none';
+    dialogueText.style.display = 'block';
+    dialogueText.textContent = '';
+    updateMainButtonsUI();
+
+    clearInterval(state.typeTimer);
+    let i = 0;
+    state.typeTimer = setInterval(() => {
+        dialogueText.textContent += text[i];
+        if (text[i] !== ' ' && text[i] !== '\n') {
+            Sound.typeBlip();
+        }
+        i++;
+        if (i >= text.length) {
+            clearInterval(state.typeTimer);
+            state.isTyping = false;
+        }
+    }, 32);
+}
+
+function showMainMenu(msg = null) {
+    state.phase = 'MAIN_MENU';
+    battleBox.classList.remove('dodge-mode');
+    touchControls.classList.remove('show-on-dodge');
+    attackCanvas.style.display = 'none';
+    dodgeCanvas.style.display = 'none';
+    dialogueContainer.style.display = 'flex';
+    submenuGrid.style.display = 'none';
+    dialogueText.style.display = 'block';
+    drawMonster(state.isSpareReady ? 'happy' : 'normal');
+
+    const defaultLines = [
+        '* 말랑봇이 리듬을 타며 다가온다!',
+        '* 말랑봇은 와이파이 신호를 찾고 있다.',
+        '* 어쩐지 달콤한 건전지 냄새가 난다.',
+        '* 말랑봇이 당신을 빤히 쳐다본다.'
+    ];
+    const line = msg || (state.isSpareReady
+        ? '* 말랑봇은 더 이상 싸우고 싶지 않아 보인다!'
+        : defaultLines[state.turn % defaultLines.length]);
+
+    dialogueText.textContent = line;
+    updateMainButtonsUI();
+}
+
+function openSubMenu(items) {
+    state.phase = 'SUB_MENU';
+    state.subMenuItems = items;
+    state.selectedSub = 0;
+    dialogueText.style.display = 'none';
+    submenuGrid.style.display = 'grid';
+    renderSubMenu();
+    updateMainButtonsUI();
+}
+
+function renderSubMenu() {
+    submenuGrid.innerHTML = '';
+    state.subMenuItems.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'submenu-item';
+        if (item.yellow) div.classList.add('spare-ready');
+        if (idx === state.selectedSub) div.classList.add('selected');
+        div.innerHTML = `<span class="heart-cursor">${HEART_SVG}</span><span>* ${item.label}</span>`;
+        div.addEventListener('click', () => {
+            state.selectedSub = idx;
+            Sound.select();
+            item.action();
+        });
+        submenuGrid.appendChild(div);
+    });
+}
+
+/**
+ * ==========================================
+ * 5. 메뉴 액션 (FIGHT / ACT / ITEM / MERCY)
+ * ==========================================
+ */
+function handleMainAction(actionName) {
+    Sound.select();
+    if (actionName === 'FIGHT') {
+        openSubMenu([
+            {
+                label: state.monsterName,
+                yellow: state.isSpareReady,
+                action: startAttackMiniGame
+            }
+        ]);
+    } else if (actionName === 'ACT') {
+        openSubMenu([
+            {
+                label: '살펴보기',
+                action: () => {
+                    showMessage(
+                        '* 말랑봇 - ATK 4 / DEF 2\n* 마음이 여린 미니 로봇. 칭찬을 아주 좋아한다.',
+                        () => startDodgePhase()
+                    );
+                }
+            },
+            {
+                label: '칭찬하기',
+                action: () => {
+                    state.spareProgress++;
+                    checkSpareReady();
+                    drawMonster('happy');
+                    showSpeech('어머! 나 정말\n귀엽다고?', 1800);
+                    showMessage(
+                        '* 당신은 말랑봇의 안테나가 멋지다고 칭찬했다!\n* 말랑봇의 화면이 핑크빛으로 물들었다.',
+                        () => startDodgePhase()
+                    );
+                }
+            },
+            {
+                label: '농담하기',
+                action: () => {
+                    state.spareProgress++;
+                    checkSpareReady();
+                    drawMonster('happy');
+                    showSpeech('푸훕! 0과 1\n중에 0점짜리야!', 1800);
+                    showMessage(
+                        '* 당신은 썰렁한 아재개그를 던졌다.\n* 어째선지 말랑봇은 낄낄거리며 웃고 있다.',
+                        () => startDodgePhase()
+                    );
+                }
+            },
+            {
+                label: '쓰다듬기',
+                action: () => {
+                    state.spareProgress++;
+                    checkSpareReady();
+                    drawMonster('happy');
+                    showSpeech('삐리릿~ 기분\n좋아아~', 1800);
+                    showMessage(
+                        '* 말랑봇의 말랑한 머리를 쓰다듬었다.\n* 따뜻하고 기분 좋은 진동이 전해진다!',
+                        () => startDodgePhase()
+                    );
+                }
+            }
+        ]);
+    } else if (actionName === 'ITEM') {
+        if (state.items.length === 0) {
+            showMessage('* 가방이 텅 비어있다!', () => showMainMenu());
+            return;
+        }
+        openSubMenu(state.items.map((it, idx) => ({
+            label: `${it.name}`,
+            action: () => {
+                Sound.heal();
+                state.hp = Math.min(state.maxHp, state.hp + it.heal);
+                state.items.splice(idx, 1);
+                updateStatsUI();
+                showMessage(it.text, () => startDodgePhase());
+            }
+        })));
+    } else if (actionName === 'MERCY') {
+        openSubMenu([
+            {
+                label: '살려주기',
+                yellow: state.isSpareReady,
+                action: () => {
+                    if (state.isSpareReady) {
+                        Sound.spare();
+                        monsterCanvas.classList.add('spared');
+                        showEnding(
+                            '승리! (불살 엔딩)',
+                            '당신은 말랑봇과 친구가 되었습니다!\n평화로운 승리로 0 EXP와 25 골드를 얻었습니다.',
+                            '#ffff00'
+                        );
+                    } else {
+                        showMessage('* 말랑봇은 아직 당신을 경계하고 있다.\n* [행동]으로 먼저 친해져 보자!', () => startDodgePhase());
+                    }
+                }
+            },
+            {
+                label: '도망치기',
+                action: () => {
+                    showEnding(
+                        '도망 성공!',
+                        '당신은 뒤도 돌아보지 않고 도망쳤다.\n말랑봇이 아쉬운 듯 손을 흔든다.',
+                        '#00ffff'
+                    );
+                }
+            }
+        ]);
+    }
+}
+
+function checkSpareReady() {
+    if (state.spareProgress >= 2 && !state.isSpareReady) {
+        state.isSpareReady = true;
+    }
+}
+
+/**
+ * ==========================================
+ * 6. FIGHT 공격 타이밍 바 미니게임
+ * ==========================================
+ */
+let attackAnimId = null;
+let barX = 0;
+let barActive = false;
+
+function startAttackMiniGame() {
+    state.phase = 'ATTACK_GAME';
+    dialogueContainer.style.display = 'none';
+    attackCanvas.style.display = 'block';
+    updateMainButtonsUI();
+
+    const w = attackCanvas.width;
+    const h = attackCanvas.height;
+    barX = 20;
+    barActive = true;
+
+    const loop = () => {
+        if (!barActive) return;
+        barX += 7.5;
+
+        const ctx = attackCanvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+
+        // 과녁 배경 눈 모양 타겟
+        ctx.strokeStyle = '#666';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(40, 30, w - 80, h - 60);
+
+        // 중앙 크리티컬 존 (녹색/노란색 가이드)
+        ctx.fillStyle = 'rgba(0, 255, 0, 0.25)';
+        ctx.fillRect(w / 2 - 22, 30, 44, h - 60);
+        ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+        ctx.fillRect(w / 2 - 70, 30, 140, h - 60);
+
+        // 움직이는 흰색 바
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(barX - 5, 24, 10, h - 48);
+
+        if (barX > w - 25) {
+            finishAttack(true); // MISS
+            return;
+        }
+        attackAnimId = requestAnimationFrame(loop);
+    };
+    attackAnimId = requestAnimationFrame(loop);
+}
+
+function finishAttack(isMiss = false) {
+    if (!barActive) return;
+    barActive = false;
+    cancelAnimationFrame(attackAnimId);
+    attackCanvas.style.display = 'none';
+
+    const w = attackCanvas.width;
+    let dmg = 0;
+    if (!isMiss) {
+        Sound.slash();
+        const dist = Math.abs(barX - w / 2);
+        dmg = Math.max(8, Math.round(38 - dist * 0.14));
+    }
+
+    setTimeout(() => {
+        if (dmg > 0) {
+            Sound.hit();
+            state.monsterHp = Math.max(0, state.monsterHp - dmg);
+            drawMonster('hurt');
+            monsterCanvas.classList.add('hit-shake');
+            setTimeout(() => monsterCanvas.classList.remove('hit-shake'), 350);
+            damageText.textContent = dmg;
+            damageText.style.color = '#ff2222';
+        } else {
+            damageText.textContent = 'MISS';
+            damageText.style.color = '#aaaaaa';
+        }
+
+        updateStatsUI();
+        monsterHud.classList.add('visible');
+
+        setTimeout(() => {
+            monsterHud.classList.remove('visible');
+            if (state.monsterHp <= 0) {
+                showEnding(
+                    '승리!',
+                    '말랑봇은 데이터 조각이 되어 사라졌다...\n당신의 LV이... 올라간 기분이 들지는 않는다.',
+                    '#ff4444'
+                );
+            } else {
+                drawMonster('normal');
+                startDodgePhase();
+            }
+        }, 900);
+    }, 200);
+}
+
+attackCanvas.addEventListener('click', () => {
+    if (state.phase === 'ATTACK_GAME') finishAttack(false);
+});
+
+/**
+ * ==========================================
+ * 7. 탄막 회피 (Dodge Phase) 엔진
+ * ==========================================
+ */
+const keys = { up: false, down: false, left: false, right: false };
+let dodgeAnimId = null;
+let bullets = [];
+let player = { x: 116, y: 101, size: 12, speed: 3.1, invuln: 0 };
+let dodgeTimer = 0;
+const DODGE_DURATION = 5.5; // 초
+
+function startDodgePhase() {
+    state.phase = 'DODGE';
+    state.turn++;
+    dialogueContainer.style.display = 'none';
+    attackCanvas.style.display = 'none';
+    dodgeCanvas.style.display = 'block';
+    battleBox.classList.add('dodge-mode');
+    touchControls.classList.add('show-on-dodge');
+    updateMainButtonsUI();
+
+    const w = dodgeCanvas.width;
+    const h = dodgeCanvas.height;
+    player = { x: w / 2, y: h / 2, size: 12, speed: 3.1, invuln: 0 };
+    bullets = [];
+    dodgeTimer = 0;
+
+    // 턴별 재미있는 말풍선 대사
+    const battleLines = [
+        '피해봐라\n삐리릿!',
+        '레이저 빔\n맛 좀 볼래?',
+        '빙글빙글\n도넛 탄막!'
+    ];
+    if (state.isSpareReady) {
+        showSpeech('이제 그만\n싸우고 싶어...', 2000);
+    } else {
+        showSpeech(battleLines[(state.turn - 1) % battleLines.length], 2000);
+    }
+
+    let lastTime = performance.now();
+    let spawnAcc = 0;
+    const wave = (state.turn - 1) % 3; // 0: 빗방울/통통볼, 1: 수평/수직탄, 2: 원형 탄막
+
+    const loop = (now) => {
+        if (state.phase !== 'DODGE') return;
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        dodgeTimer += dt;
+        spawnAcc += dt;
+
+        // 1. 탄막 생성 패턴
+        if (!state.isSpareReady) {
+            if (wave === 0 && spawnAcc > 0.32) {
+                spawnAcc = 0;
+                bullets.push({
+                    x: Math.random() * (w - 20) + 10,
+                    y: -8,
+                    vx: (Math.random() - 0.5) * 1.4,
+                    vy: 2.3 + Math.random() * 1.2,
+                    r: 6
+                });
+            } else if (wave === 1 && spawnAcc > 0.42) {
+                spawnAcc = 0;
+                const fromLeft = Math.random() > 0.5;
+                bullets.push({
+                    x: fromLeft ? -8 : w + 8,
+                    y: Math.random() * (h - 24) + 12,
+                    vx: fromLeft ? 3.2 : -3.2,
+                    vy: 0,
+                    r: 6
+                });
+                if (Math.random() > 0.4) {
+                    bullets.push({
+                        x: Math.random() * (w - 24) + 12,
+                        y: -8,
+                        vx: 0,
+                        vy: 2.6,
+                        r: 5
+                    });
+                }
+            } else if (wave === 2 && spawnAcc > 0.55) {
+                spawnAcc = 0;
+                const count = 8;
+                const cx = w / 2;
+                const cy = 22;
+                const offset = dodgeTimer * 2;
+                for (let i = 0; i < count; i++) {
+                    const ang = (Math.PI * 2 / count) * i + offset;
+                    bullets.push({
+                        x: cx,
+                        y: cy,
+                        vx: Math.cos(ang) * 2.1,
+                        vy: Math.sin(ang) * 2.1,
+                        r: 5
+                    });
+                }
+            }
+        } else if (spawnAcc > 0.7) {
+            // 자비 가능 상태일 땐 아주 느리고 착한 탄막 1개만
+            spawnAcc = 0;
+            bullets.push({ x: Math.random() * w, y: -8, vx: 0, vy: 1.4, r: 5 });
+        }
+
+        // 2. 플레이어 하트 이동
+        let dx = 0, dy = 0;
+        if (keys.left) dx -= 1;
+        if (keys.right) dx += 1;
+        if (keys.up) dy -= 1;
+        if (keys.down) dy += 1;
+        if (dx !== 0 && dy !== 0) {
+            dx *= 0.707;
+            dy *= 0.707;
+        }
+        player.x = Math.max(10, Math.min(w - 10, player.x + dx * player.speed));
+        player.y = Math.max(10, Math.min(h - 10, player.y + dy * player.speed));
+        if (player.invuln > 0) player.invuln -= dt;
+
+        // 3. 그리기 및 충돌 판정
+        const ctx = dodgeCanvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+
+        // 탄막 업데이트 & 그리기
+        ctx.fillStyle = '#ffffff';
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            const b = bullets[i];
+            b.x += b.vx;
+            b.y += b.vy;
+
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 충돌 판정 (관대한 히트박스)
+            const dist = Math.hypot(b.x - player.x, b.y - player.y);
+            if (dist < b.r + 4 && player.invuln <= 0) {
+                Sound.hurt();
+                state.hp = Math.max(0, state.hp - 4);
+                player.invuln = 1.0; // 1초 무적 프레임
+                updateStatsUI();
+                bullets.splice(i, 1);
+
+                if (state.hp <= 0) {
+                    Sound.gameover();
+                    showEnding('GAME OVER', '의지를 잃지 마세요!\n언제든 다시 도전할 수 있습니다.', '#ff0000');
+                    return;
+                }
+                continue;
+            }
+
+            if (b.x < -20 || b.x > w + 20 || b.y < -20 || b.y > h + 20) {
+                bullets.splice(i, 1);
+            }
+        }
+
+        // 플레이어 빨간 하트 그리기 (무적 시간엔 깜빡임)
+        if (player.invuln <= 0 || Math.floor(now / 80) % 2 === 0) {
+            ctx.fillStyle = '#ff0000';
+            const hx = player.x - 7;
+            const hy = player.y - 7;
+            ctx.fillRect(hx + 2, hy, 4, 2);
+            ctx.fillRect(hx + 8, hy, 4, 2);
+            ctx.fillRect(hx, hy + 2, 14, 5);
+            ctx.fillRect(hx + 2, hy + 7, 10, 3);
+            ctx.fillRect(hx + 4, hy + 10, 6, 2);
+            ctx.fillRect(hx + 6, hy + 12, 2, 2);
+        }
+
+        if (dodgeTimer >= DODGE_DURATION) {
+            showMainMenu();
+            return;
+        }
+        dodgeAnimId = requestAnimationFrame(loop);
+    };
+    dodgeAnimId = requestAnimationFrame(loop);
+}
+
+// 터치 드래그로 하트 이동 지원
+dodgeCanvas.addEventListener('touchmove', (e) => {
+    if (state.phase !== 'DODGE') return;
+    e.preventDefault();
+    const rect = dodgeCanvas.getBoundingClientRect();
+    const touch = e.touches[0];
+    player.x = Math.max(10, Math.min(dodgeCanvas.width - 10, (touch.clientX - rect.left) * (dodgeCanvas.width / rect.width)));
+    player.y = Math.max(10, Math.min(dodgeCanvas.height - 10, (touch.clientY - rect.top) * (dodgeCanvas.height / rect.height)));
+}, { passive: false });
+
+// D-Pad 버튼 연결
+document.querySelectorAll('.dpad-btn').forEach(btn => {
+    const dir = btn.dataset.dir;
+    btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[dir] = true; });
+    btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[dir] = false; });
+    btn.addEventListener('mousedown', () => keys[dir] = true);
+    btn.addEventListener('mouseup', () => keys[dir] = false);
+    btn.addEventListener('mouseleave', () => keys[dir] = false);
+});
+
+/**
+ * ==========================================
+ * 8. 엔딩 & 재시작
+ * ==========================================
+ */
+function showEnding(title, desc, color = '#fff') {
+    state.phase = 'GAME_OVER';
+    cancelAnimationFrame(dodgeAnimId);
+    cancelAnimationFrame(attackAnimId);
+    const overlay = document.getElementById('ending-overlay');
+    const titleEl = document.getElementById('ending-title');
+    titleEl.textContent = title;
+    titleEl.style.color = color;
+    document.getElementById('ending-desc').innerText = desc;
+    overlay.classList.add('visible');
+}
+
+document.getElementById('restart-btn').addEventListener('click', () => {
+    location.reload();
+});
+
+/**
+ * ==========================================
+ * 9. 키보드 & 버튼 입력 처리
+ * ==========================================
+ */
+actionBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+        if (state.phase === 'MAIN_MENU' || state.phase === 'SUB_MENU') {
+            state.selectedBtn = idx;
+            handleMainAction(btn.dataset.action);
+        }
+    });
+});
+
+window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
+        e.preventDefault();
+    }
+
+    if (k === 'arrowup' || k === 'w') keys.up = true;
+    if (k === 'arrowdown' || k === 's') keys.down = true;
+    if (k === 'arrowleft' || k === 'a') keys.left = true;
+    if (k === 'arrowright' || k === 'd') keys.right = true;
+
+    const isConfirm = (k === 'z' || k === 'enter' || k === ' ');
+    const isCancel = (k === 'x' || k === 'escape');
+
+    if (state.phase === 'MAIN_MENU') {
+        if (k === 'arrowleft' || k === 'a') {
+            state.selectedBtn = (state.selectedBtn + 3) % 4;
+            Sound.move();
+            updateMainButtonsUI();
+        } else if (k === 'arrowright' || k === 'd') {
+            state.selectedBtn = (state.selectedBtn + 1) % 4;
+            Sound.move();
+            updateMainButtonsUI();
+        } else if (isConfirm) {
+            handleMainAction(actionBtns[state.selectedBtn].dataset.action);
+        }
+    } else if (state.phase === 'SUB_MENU') {
+        const len = state.subMenuItems.length;
+        if (k === 'arrowleft' || k === 'a' || k === 'arrowright' || k === 'd') {
+            if (len > 1) {
+                state.selectedSub = (state.selectedSub % 2 === 0)
+                    ? Math.min(len - 1, state.selectedSub + 1)
+                    : state.selectedSub - 1;
+                Sound.move();
+                renderSubMenu();
+            }
+        } else if (k === 'arrowup' || k === 'w' || k === 'arrowdown' || k === 's') {
+            if (len > 2) {
+                state.selectedSub = (state.selectedSub + 2) % len;
+                Sound.move();
+                renderSubMenu();
+            }
+        } else if (isConfirm) {
+            Sound.select();
+            state.subMenuItems[state.selectedSub].action();
+        } else if (isCancel) {
+            Sound.move();
+            showMainMenu();
+        }
+    } else if (state.phase === 'MESSAGE' && isConfirm && !state.isTyping) {
+        Sound.select();
+        if (state.onMessageDone) {
+            const cb = state.onMessageDone;
+            state.onMessageDone = null;
+            cb();
+        }
+    } else if (state.phase === 'ATTACK_GAME' && isConfirm) {
+        finishAttack(false);
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowup' || k === 'w') keys.up = false;
+    if (k === 'arrowdown' || k === 's') keys.down = false;
+    if (k === 'arrowleft' || k === 'a') keys.left = false;
+    if (k === 'arrowright' || k === 'd') keys.right = false;
+});
+
+// 게임 시작 초기화
+window.onload = () => {
+    updateStatsUI();
+    drawMonster('normal');
+    showMainMenu('* 야생의 말랑봇이 나타났다!');
+};
+</script>
+</body>
+</html>
